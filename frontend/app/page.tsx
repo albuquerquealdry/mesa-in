@@ -9,9 +9,11 @@ import {
   ArrowRight,
   Loader2,
   AlertTriangle,
+  Mic,
 } from "lucide-react";
 import { getWeeklyEvents, listNotebooks, ApiError } from "@/services/api";
 import type { CalendarEventResponse, NotebookListResponse } from "@/services/api";
+import WeeklyProgress from "@/src/components/WeeklyProgress";
 
 function toLocalISODateOnly(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -31,6 +33,11 @@ export default function Dashboard() {
   const [notebooks, setNotebooks] = useState<NotebookListResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [key, setKey] = useState(0);
+
+  const refreshData = () => {
+    setKey(prev => prev + 1);
+  };
 
   const today = new Date();
   const todayStr = today.toLocaleDateString("pt-BR", {
@@ -90,7 +97,7 @@ export default function Dashboard() {
 
     load();
     return () => { cancelled = true; };
-  }, []);
+  }, [key]);
 
   const notebookMap = new Map(notebooks.map((nb) => [nb.id, nb]));
 
@@ -135,6 +142,26 @@ export default function Dashboard() {
             Visao operacional do dia
           </p>
         </header>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          <Link
+            href="/routine-chat"
+            className="group bg-[#111111] border-2 border-[#4b607f] p-6 shadow-[4px_4px_0px_#f3701e] hover:shadow-[2px_2px_0px_#f3701e] hover:translate-y-[2px] hover:translate-x-[2px] transition-all"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <Mic className="h-8 w-8 text-[#f3701e]" />
+              <ArrowRight className="h-5 w-5 text-[#4b607f] group-hover:text-[#e8d8c9] transition-colors" />
+            </div>
+            <h2 className="text-[#e8d8c9] font-black tracking-tighter uppercase text-xl mb-2">
+              Arquiteto de Rotinas
+            </h2>
+            <p className="text-[#4b607f] font-mono text-sm">
+              Planeje sua semana conversando por voz ou texto
+            </p>
+          </Link>
+
+          <WeeklyProgress />
+        </div>
 
         <div className="grid grid-cols-3 gap-3 mb-8">
           {stats.map((stat) => {

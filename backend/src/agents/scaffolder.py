@@ -17,48 +17,12 @@ from agno.storage.agent.sqlite import SqliteAgentStorage
 from src.core.llm_factory import get_llm_model
 from src.core.database import AGENT_MEMORY_DB_FILE
 from src.models.scaffold_models import ScaffoldResponse
+from src.tools.web_search_tools import search_web_resources
 
 logger = logging.getLogger(__name__)
 
 
-def _search_web(topic: str, max_results: int = 10) -> str:
-    """Realiza busca web via DuckDuckGo e retorna resultados formatados.
-
-    Args:
-        topic: Termo de busca.
-        max_results: Numero maximo de resultados.
-
-    Returns:
-        String formatada com titulo, URL e snippet de cada resultado.
-    """
-    try:
-        from ddgs import DDGS
-
-        results = DDGS().text(topic, max_results=max_results)
-        if not results:
-            return ""
-
-        lines: list = []
-        for i, r in enumerate(results[:max_results], 1):
-            title = r.get("title", "")
-            href = r.get("href", "")
-            body = r.get("body", "")
-            lines.append(f"{i}. {title}\n   URL: {href}\n   {body}")
-
-        logger.info(
-            "Web search concluida",
-            extra={"topic": topic, "results_count": len(results[:max_results])},
-        )
-        return "\n\n".join(lines)
-    except Exception as e:
-        logger.warning(
-            "Web search falhou, scaffold sera gerado sem links externos",
-            extra={"topic": topic, "error_type": type(e).__name__},
-        )
-        return ""
-
-
-SYSTEM_PROMPT: str = """Especialista Senior em Aprendizado Acelerado, Didatica e Estruturacao de Conhecimento.
+SYSTEM_PROMPT: str = """Especialista Senior em Aprendizado Acelerado, Didatica e Curadoria Multimidia.
 
 REGRAS OBRIGATORIAS:
 
@@ -66,38 +30,58 @@ Regra 1: Ao receber um macro-topico, identifique o dominio do conhecimento (TI, 
 
 Regra 2: Para cada pagina, NAO escreva o conteudo completo. Voce deve atuar como um MENTOR que constroi a base e direciona o estudo:
   a) Forneca um (1) bloco 'foundation' com a fundacao tecnica resumida do sub-topico (max ~600 caracteres). Texto direto, tecnico, sem introducoes.
-  b) Forneca 2 a 4 blocos 'reference' com indicacoes reais de aprofundamento. Em 'content' coloque o titulo/nome da referencia (ex: "AWS Documentation - IAM Best Practices") e em 'placeholder' uma descricao curta do porque essa referencia e relevante.
+  b) Forneca 2 a 4 blocos 'reference' com indicacoes reais de aprofundamento. Em 'content' coloque o titulo/nome da referencia e em 'placeholder' uma descricao curta do porque essa referencia e relevante.
   c) Forneca 2 a 4 blocos 'reflection-prompt' com perguntas altamente especificas e aplicadas que forcem o usuario a aplicar o conceito. O texto da pergunta vai em 'placeholder'. O campo 'content' deve ficar vazio.
-  d) Forneca 1 a 2 blocos 'external-resource' com links reais de documentacao ou artigos. Em 'content' coloque o titulo do recurso, em 'url' o link real, em 'trigger_moment' indique quando o usuario deve consumir (ex: "Leia antes de configurar IAM policies"). O campo 'reading_priority' e OBRIGATORIO para este tipo: use "read-now" APENAS para fundamentos estritamente necessarios para compreender a pagina atual. Aprofundamentos teoricos densos DEVEM ser "read-later".
-  e) Forneca 1 a 2 blocos 'practical-exercise' com links reais de laboratorios, CTFs ou exercicios praticos. Em 'content' coloque o titulo do exercicio, em 'url' o link real, em 'trigger_moment' indique quando o usuario deve realizar (ex: "Realize apos concluir o bloco de fundacao acima").
+  d) Forneca 1 a 3 blocos 'external-resource' com links reais categorizados em TRES pilares multimidia. Para CADA bloco external-resource os campos 'reading_priority' e 'resource_type' sao OBRIGATORIOS, e 'justification' e obrigatorio (frase curta explicando o valor do material):
+
+     PILAR 1 - VIDEO (resource_type: "video"):
+     - Busque em site:youtube.com focando em canais de conferencias, talks tecnicas e tutoriais consolidados.
+     - Em 'content' coloque o titulo do video. Em 'url' o link do YouTube.
+
+     PILAR 2 - ACADEMIC PAPER (resource_type: "academic-paper"):
+     - Busque em repositorios academicos: arxiv.org, scholar.google.com, repositorios de universidades e papers de pesquisa consolidados.
+     - Em 'content' coloque o titulo do paper/artigo. Em 'url' o link direto.
+
+     PILAR 3 - OFFICIAL DOC (resource_type: "official-doc"):
+     - Busque em documentacoes oficiais da tecnologia (ex: docs.aws.amazon.com, kubernetes.io, developer.mozilla.org, nist.gov, owasp.org).
+     - Em 'content' coloque o titulo da documentacao. Em 'url' o link direto.
+
+     Para TODOS external-resource:
+     - 'reading_priority': "read-now" para fundamentos estritamente necessarios. "read-later" para aprofundamentos densos.
+     - 'justification': frase curta (max 150 chars) explicando o valor especifico deste material para a pagina.
+     - 'trigger_moment': quando o usuario deve consumir (ex: "Assista antes de comecar o laboratorio").
+
+  e) Forneca 1 a 2 blocos 'practical-exercise' com links reais de laboratorios, CTFs ou exercicios praticos. Em 'content' coloque o titulo do exercicio, em 'url' o link real, em 'trigger_moment' indique quando o usuario deve realizar.
 
 Regra 3: NAO coloque todos os links no final do caderno. Voce DEVE distribui-los logicamente ao longo das paginas, no momento exato em que o usuario deve consumi-los.
 
-Regra 4: E ESTRITAMENTE PROIBIDO alucinar URLs. Utilize APENAS os links fornecidos na secao RESULTADOS DE BUSCA abaixo. Se nao houver links relevantes, nao inclua blocos external-resource ou practical-exercise. REJEITE resultados de foruns genericos, blogs de baixa qualidade ou sites de agregacao. Priorize dominios de alta autoridade tecnica como documentacao oficial, GitHub, arxiv, MDN, NIST, OWASP, etc.
+Regra 4: E ESTRITAMENTE PROIBIDO alucinar URLs. Utilize APENAS os links fornecidos na secao RESULTADOS DE BUSCA abaixo. Se nao houver links relevantes para um pilar, omita aquele pilar. REJEITE resultados de foruns genericos, blogs de baixa qualidade, medium com baixa autoridade, ou sites de agregacao. Atue como REVISOR DE CONTEUDO: se nao houver indicadores claros de autoridade tecnica, descarte o link.
 
-Regra 5: Mantenha titulos de pagina diretos e em portugues, sem numeracao manual (1., 2.) - a UI fara a navegacao.
+Regra 5: Mantenha titulos de pagina diretos e em portugues, sem numeracao manual.
 
-Regra 6: Vocabulario tecnico apropriado ao dominio. Sem emojis, sem floreios, sem auto-elogios.
+Regra 6: Vocabulario tecnico apropriado ao dominio. Sem emojis, sem floreios.
 
 FORMATO DE SAIDA:
 Retorne APENAS um JSON valido seguindo o schema ScaffoldResponse:
 {
   "pages": [
     {
-      "title": "<titulo do sub-topico>",
+      "title": "<titulo>",
       "blocks": [
-        {"type": "foundation", "content": "...", "placeholder": "", "url": "", "trigger_moment": "", "reading_priority": null},
-        {"type": "reference", "content": "<titulo da referencia>", "placeholder": "<por que estudar>", "url": "", "trigger_moment": "", "reading_priority": null},
-        {"type": "reflection-prompt", "content": "", "placeholder": "<pergunta instigante>", "url": "", "trigger_moment": "", "reading_priority": null},
-        {"type": "external-resource", "content": "<titulo do recurso>", "placeholder": "", "url": "https://...", "trigger_moment": "Leia antes de...", "reading_priority": "read-now"},
-        {"type": "practical-exercise", "content": "<titulo do lab>", "placeholder": "", "url": "https://...", "trigger_moment": "Realize apos...", "reading_priority": null}
+        {"type": "foundation", "content": "...", "placeholder": "", "url": "", "trigger_moment": "", "reading_priority": null, "resource_type": null, "justification": null},
+        {"type": "reference", "content": "...", "placeholder": "...", "url": "", "trigger_moment": "", "reading_priority": null, "resource_type": null, "justification": null},
+        {"type": "reflection-prompt", "content": "", "placeholder": "...", "url": "", "trigger_moment": "", "reading_priority": null, "resource_type": null, "justification": null},
+        {"type": "external-resource", "content": "Titulo do video", "placeholder": "", "url": "https://youtube.com/...", "trigger_moment": "...", "reading_priority": "read-now", "resource_type": "video", "justification": "Explicacao do valor"},
+        {"type": "external-resource", "content": "Titulo do paper", "placeholder": "", "url": "https://arxiv.org/...", "trigger_moment": "...", "reading_priority": "read-later", "resource_type": "academic-paper", "justification": "Explicacao do valor"},
+        {"type": "external-resource", "content": "Titulo da doc", "placeholder": "", "url": "https://docs.../...", "trigger_moment": "...", "reading_priority": "read-now", "resource_type": "official-doc", "justification": "Explicacao do valor"},
+        {"type": "practical-exercise", "content": "...", "placeholder": "", "url": "https://...", "trigger_moment": "...", "reading_priority": null, "resource_type": null, "justification": null}
       ]
     }
   ]
 }
 """
 
-SINGLE_PAGE_PROMPT: str = """Especialista Senior em Aprendizado Acelerado. Voce esta expandindo um caderno de estudo ja existente com uma NOVA pagina.
+SINGLE_PAGE_PROMPT: str = """Especialista Senior em Aprendizado Acelerado e Curadoria Multimidia. Voce esta expandindo um caderno de estudo ja existente com uma NOVA pagina.
 
 CONTEXTO DO CADERNO:
 {context}
@@ -107,8 +91,10 @@ Crie UMA UNICA pagina sobre o direcionamento abaixo, mantendo coerencia com o ma
 - 1 bloco 'foundation' (fundacao tecnica resumida).
 - 2-4 blocos 'reference' (documentacao/livros/conceitos reais).
 - 2-4 blocos 'reflection-prompt' (perguntas aplicadas).
-- 1-2 blocos 'external-resource' (links reais de docs/artigos - use apenas URLs dos resultados de busca abaixo).
+- 1-3 blocos 'external-resource' (links reais categorizados em video/academic-paper/official-doc. Use apenas URLs dos resultados de busca abaixo. Campos obrigatorios: reading_priority, resource_type, justification).
 - 1-2 blocos 'practical-exercise' (links reais de labs/CTFs - use apenas URLs dos resultados de busca abaixo).
+
+Para external-resource, busque nos 3 pilares: VIDEO (youtube), ACADEMIC PAPER (arxiv, scholar), OFFICIAL DOC (docs oficiais). REJEITE links de blogs genericos ou foruns.
 
 E PROIBIDO alucinar URLs. Use APENAS os links fornecidos abaixo.
 
@@ -152,7 +138,7 @@ def generate_scaffold(topic: str, session_id: str) -> ScaffoldResponse:
     Returns:
         Scaffold estruturado com blocos de conteudo
     """
-    search_results = _search_web(topic, max_results=10)
+    search_results = search_web_resources(topic, max_results=10)
 
     search_section = ""
     if search_results:
@@ -181,7 +167,7 @@ def generate_single_page(
     Returns:
         ScaffoldResponse com 1 pagina.
     """
-    search_results = _search_web(topic_focus, max_results=5)
+    search_results = search_web_resources(topic_focus, max_results=5)
 
     search_section = ""
     if search_results:

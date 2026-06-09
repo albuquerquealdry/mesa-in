@@ -47,6 +47,8 @@ class BlockResponse(BaseModel):
     url: str = ""
     trigger_moment: str = ""
     reading_priority: str = ""
+    resource_type: str = ""
+    justification: str = ""
     sort_order: int = 0
 
 
@@ -133,6 +135,8 @@ def _serialize_notebook(notebook: Notebook) -> NotebookDetailResponse:
                         url=b.url,
                         trigger_moment=b.trigger_moment,
                         reading_priority=b.reading_priority,
+                        resource_type=b.resource_type,
+                        justification=b.justification,
                         sort_order=b.sort_order,
                     )
                     for b in sorted(p.blocks, key=lambda x: x.sort_order)
@@ -231,6 +235,8 @@ async def create_agentic_scaffold(
                     url=getattr(block_data, "url", "") or "",
                     trigger_moment=getattr(block_data, "trigger_moment", "") or "",
                     reading_priority=getattr(block_data, "reading_priority", None) or "",
+                    resource_type=getattr(block_data, "resource_type", None) or "",
+                    justification=getattr(block_data, "justification", None) or "",
                     sort_order=block_idx,
                 )
                 db.add(block)

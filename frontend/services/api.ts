@@ -22,6 +22,8 @@ export type BlockType =
   | "reflection-prompt"
   | "external-resource"
   | "practical-exercise"
+  | "custom-text"
+  | "infographic"
   | "heading"
   | "bullet"
   | "empty-block";
@@ -35,6 +37,8 @@ export interface NotebookBlockResponse {
   url?: string;
   trigger_moment?: string;
   reading_priority?: string;
+  resource_type?: string;
+  justification?: string;
   sort_order: number;
 }
 
@@ -346,5 +350,100 @@ export async function updateCalendarEvent(
 export async function deleteCalendarEvent(id: string): Promise<{ deleted: string }> {
   return apiFetch<{ deleted: string }>(`${API_BASE_URL}/calendar/events/${id}`, {
     method: "DELETE",
+  });
+}
+
+export interface InfographicResponse {
+  block_id: string;
+  nodes_count: number;
+  edges_count: number;
+}
+
+export async function generateInfographic(
+  pageId: string,
+  topic: string,
+  insertAfterSortOrder: number = -1,
+  deepen: boolean = false
+): Promise<InfographicResponse> {
+  return apiFetch<InfographicResponse>(`${API_BASE_URL}/infographic/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ page_id: pageId, topic, insert_after_sort_order: insertAfterSortOrder, deepen }),
+  });
+}
+
+export interface ExpandNodeResponse {
+  new_nodes: Array<{ id: string; label: string; node_type: string }>;
+  new_edges: Array<{ id: string; source: string; target: string }>;
+}
+
+export async function expandInfographicNode(
+  blockId: string,
+  nodeLabel: string,
+  context: string = ""
+): Promise<ExpandNodeResponse> {
+  return apiFetch<ExpandNodeResponse>(`${API_BASE_URL}/infographic/expand`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ block_id: blockId, node_label: nodeLabel, context }),
+  });
+}
+
+export async function updateInfographicContent(
+  blockId: string,
+  data: { nodes: unknown[]; edges: unknown[] }
+): Promise<{ updated: string }> {
+  return apiFetch<{ updated: string }>(`${API_BASE_URL}/infographic/${blockId}/content`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteBlock(blockId: string): Promise<{ deleted: string }> {
+  return apiFetch<{ deleted: string }>(`${API_BASE_URL}/blocks/${blockId}`, {
+    method: "DELETE",
+  });
+}
+
+export interface BlockCreateResponse {
+  id: string;
+  page_id: string;
+  block_type: string;
+  content: string;
+  sort_order: number;
+}
+
+export async function createCustomTextBlock(
+  pageId: string,
+  content: string,
+  insertAfterSortOrder: number = -1
+): Promise<BlockCreateResponse> {
+  return apiFetch<BlockCreateResponse>(`${API_BASE_URL}/blocks/custom-text`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ page_id: pageId, content, insert_after_sort_order: insertAfterSortOrder }),
+  });
+}
+
+export async function reorderBlocks(
+  pageId: string,
+  blockIds: string[]
+): Promise<{ reordered: number }> {
+  return apiFetch<{ reordered: number }>(`${API_BASE_URL}/blocks/pages/${pageId}/reorder`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ block_ids: blockIds }),
+  });
+}
+
+export async function updateBlockContent(
+  blockId: string,
+  data: { content?: string; user_response?: string }
+): Promise<BlockUpdateResponse> {
+  return apiFetch<BlockUpdateResponse>(`${API_BASE_URL}/blocks/${blockId}/content`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
   });
 }

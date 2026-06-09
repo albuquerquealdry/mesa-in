@@ -102,6 +102,32 @@ class NotebookPage(SQLModel, table=True):
     blocks: List["NotebookBlock"] = Relationship(back_populates="page")
 
 
+class UserGoal(SQLModel, table=True):
+    """Metas e diretrizes do usuario para o Arquiteto de Rotinas.
+
+    Armazena preferencias e objetivos que guiam a criacao de rotinas semanais.
+    """
+    __tablename__ = "user_goals"
+
+    id: str = Field(
+        default_factory=_new_uuid,
+        primary_key=True,
+        description="UUID da meta"
+    )
+    term: str = Field(
+        ...,
+        max_length=50,
+        description="Horizonte temporal: short-term, long-term"
+    )
+    description: str = Field(
+        ...,
+        max_length=1000,
+        description="Descricao detalhada da meta do usuario"
+    )
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
 class CalendarEvent(SQLModel, table=True):
     """Evento de calendario para gestao de tempo.
 
@@ -152,11 +178,16 @@ class CalendarEvent(SQLModel, table=True):
     )
     is_recurring: bool = Field(
         default=False,
-        description="Se o evento se repete"
+        description="Se o evento se repite"
     )
     recurrence_type: str = Field(
         default="none",
         description="Recorrencia: none, daily, weekly, biweekly, monthly"
+    )
+    recurrence_pattern: str = Field(
+        default="",
+        max_length=50,
+        description="Dias da semana (ex: TUE,THU) ou padrao personalizado"
     )
     recurrence_end_date: Optional[datetime] = Field(
         default=None,
@@ -194,7 +225,7 @@ class NotebookBlock(SQLModel, table=True):
     )
     block_type: str = Field(
         ...,
-        description="Tipo do bloco: foundation, reference, reflection-prompt, external-resource, practical-exercise, heading, bullet, empty-block"
+        description="Tipo do bloco: foundation, reference, reflection-prompt, external-resource, practical-exercise, custom-text, infographic, heading, bullet, empty-block"
     )
     content: str = Field(
         default="",
@@ -220,6 +251,16 @@ class NotebookBlock(SQLModel, table=True):
         default="",
         max_length=20,
         description="Prioridade de leitura para external-resource: read-now ou read-later"
+    )
+    resource_type: str = Field(
+        default="",
+        max_length=20,
+        description="Tipo de recurso para external-resource: video, academic-paper, official-doc"
+    )
+    justification: str = Field(
+        default="",
+        max_length=300,
+        description="Justificativa curta do porque este material foi selecionado"
     )
     user_response: str = Field(
         default="",

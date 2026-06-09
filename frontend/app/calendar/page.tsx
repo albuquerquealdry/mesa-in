@@ -36,7 +36,7 @@ import type {
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const DAYS_PT = ["SEG", "TER", "QUA", "QUI", "SEX", "SAB", "DOM"];
-const CELL_HEIGHT = 64;
+const CELL_HEIGHT = 72;
 
 const EVENT_COLORS = [
   { value: "#f3701e", label: "LARANJA" },
@@ -98,16 +98,16 @@ function patternStyle(color: string, pattern: string): React.CSSProperties {
     case "dashed":
       return {
         backgroundImage: `repeating-linear-gradient(90deg, ${color}55 0px, ${color}55 6px, transparent 6px, transparent 12px)`,
-        backgroundColor: `${color}18`,
+        backgroundColor: `${color}22`,
       };
     case "dotted":
       return {
         backgroundImage: `radial-gradient(circle, ${color}55 1.5px, transparent 1.5px)`,
         backgroundSize: "8px 8px",
-        backgroundColor: `${color}18`,
+        backgroundColor: `${color}22`,
       };
     default:
-      return { backgroundColor: `${color}28` };
+      return { backgroundColor: `${color}30` };
   }
 }
 
@@ -128,6 +128,12 @@ function getWeekDays(monday: Date): DayData[] {
   });
 }
 
+const TYPE_LABELS: Record<string, string> = {
+  study: "ESTUDO",
+  work: "TRABALHO",
+  routine: "ROTINA",
+};
+
 function EventBlock({
   event,
   onContextMenu,
@@ -145,39 +151,50 @@ function EventBlock({
   const end = parseEventDate(event.end_time);
   const durationMs = end.getTime() - start.getTime();
   const topPx = start.getHours() * CELL_HEIGHT + (start.getMinutes() / 60) * CELL_HEIGHT;
-  const heightPx = Math.max((durationMs / 3600000) * CELL_HEIGHT - 2, 22);
+  const heightPx = Math.max((durationMs / 3600000) * CELL_HEIGHT - 2, 28);
 
   const bg = patternStyle(event.color, event.pattern);
   const isLight = event.color === "#e8d8c9" || event.color === "#f1c40f";
+  const textColor = isLight ? "#111111" : "#e8d8c9";
+  const timeStr = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")} - ${String(end.getHours()).padStart(2, "0")}:${String(end.getMinutes()).padStart(2, "0")}`;
 
   return (
     <div
       ref={dragRef}
+      role="button"
+      tabIndex={0}
+      aria-label={`${event.title}, ${timeStr}, ${TYPE_LABELS[event.event_type] || event.event_type}`}
       style={{
         position: "absolute",
         top: topPx,
-        left: 3,
-        right: 3,
+        left: 4,
+        right: 4,
         height: heightPx,
         zIndex: isDragging ? 50 : 10,
         opacity: isDragging ? 0.4 : 1,
-        borderLeft: `3px solid ${event.color}`,
+        borderLeft: `4px solid ${event.color}`,
         ...bg,
       }}
-      className="px-1.5 py-0.5 cursor-grab active:cursor-grabbing hover:shadow-[4px_4px_0px_0px_rgba(243,112,30,0.25)] transition-shadow select-none overflow-hidden"
+      className="px-2 py-1 cursor-grab active:cursor-grabbing hover:brightness-125 transition-all select-none overflow-hidden"
       {...(dragListeners || {})}
-      onContextMenu={(e) => onContextMenu(e, event)}
+      onClick={(e) => onContextMenu(e, event)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onContextMenu(e as any, event); } }}
     >
-      <p className="text-[10px] font-bold uppercase tracking-tighter truncate leading-tight" style={{ color: isLight ? "#111" : "#e8d8c9" }}>
+      <p className="text-[11px] font-bold uppercase tracking-tight truncate leading-tight" style={{ color: textColor }}>
         {event.title}
       </p>
-      {heightPx > 28 && (
-        <p className="text-[8px] opacity-60 font-mono" style={{ color: isLight ? "#111" : "#e8d8c9" }}>
-          {formatHour(start.getHours())}-{formatHour(end.getHours())}
+      {heightPx > 34 && (
+        <p className="text-[9px] font-mono mt-0.5" style={{ color: textColor, opacity: 0.7 }}>
+          {timeStr}
         </p>
       )}
-      {event.is_recurring && heightPx > 36 && (
-        <Repeat className="absolute top-1 right-1 h-2.5 w-2.5 opacity-40" style={{ color: event.color }} />
+      {heightPx > 48 && (
+        <p className="text-[8px] font-bold uppercase mt-0.5" style={{ color: event.color, opacity: 0.9 }}>
+          {TYPE_LABELS[event.event_type] || event.event_type}
+        </p>
+      )}
+      {event.is_recurring && (
+        <Repeat className="absolute top-1 right-1 h-3 w-3" style={{ color: textColor, opacity: 0.5 }} aria-label="Recorrente" />
       )}
     </div>
   );
@@ -202,15 +219,17 @@ function DayColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`relative border-r border-[#4b607f]/10 ${isOver ? "bg-[#f3701e]/5" : ""}`}
+      className={`relative border-r border-[#4b607f]/20 ${isOver ? "bg-[#f3701e]/5" : ""}`}
       style={{ height: 24 * CELL_HEIGHT }}
     >
       {HOURS.map((hour) => (
         <div
           key={hour}
-          className="border-b border-[#4b607f]/10 w-full cursor-pointer hover:bg-[#1a1a1a] transition-colors"
+          className="border-b border-[#4b607f]/15 w-full cursor-pointer hover:bg-[#f3701e]/5 transition-colors"
           style={{ height: CELL_HEIGHT }}
           onClick={() => onCellClick(dayIndex, hour)}
+          role="gridcell"
+          aria-label={`${formatHour(hour)}`}
         />
       ))}
       {events.map((event) => (
@@ -266,6 +285,30 @@ function CreateEventModal({
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurrenceType, setRecurrenceType] = useState<"daily" | "weekly" | "biweekly" | "monthly">("weekly");
   const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
+  const modalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setTitle("");
+      setDescription("");
+      setEventType("study");
+      setStartHour(selectedHour);
+      setEndHour(Math.min(selectedHour + 1, 23));
+      setColor("#f3701e");
+      setPattern("solid");
+      setIsRecurring(false);
+      setRecurrenceType("weekly");
+      setRecurrenceEndDate("");
+    }
+  }, [isOpen, selectedHour]);
+
+  useEffect(() => {
+    if (isOpen) {
+      const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+      document.addEventListener("keydown", onEsc);
+      return () => document.removeEventListener("keydown", onEsc);
+    }
+  }, [isOpen, onClose]);
 
   if (!isOpen || !selectedDay) return null;
 
@@ -290,141 +333,154 @@ function CreateEventModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative bg-[#111] border border-[#4b607f] w-full max-w-md p-0 z-10 shadow-[8px_8px_0px_0px_rgba(75,96,127,0.3)] max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-4 border-b border-[#4b607f]/30 sticky top-0 bg-[#111] z-10">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center" role="dialog" aria-modal="true" aria-label="Criar nova atividade">
+      <div className="absolute inset-0 bg-black/70" onClick={onClose} />
+      <div ref={modalRef} className="relative bg-[#111111] border-2 border-[#4b607f] w-full max-w-md z-10 shadow-[8px_8px_0px_0px_#f3701e] max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-5 border-b-2 border-[#4b607f]">
           <h2 className="text-sm font-black uppercase tracking-tighter text-[#e8d8c9]">NOVA ATIVIDADE</h2>
-          <button onClick={onClose} className="text-[#555] hover:text-[#e8d8c9] transition-colors">
-            <X className="h-4 w-4" />
+          <button onClick={onClose} className="text-[#e8d8c9]/60 hover:text-[#e8d8c9] transition-colors p-1" aria-label="Fechar">
+            <X className="h-5 w-5" />
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-5">
           <div>
-            <label className="block text-[10px] font-mono uppercase tracking-widest text-[#555] mb-1">TITULO</label>
+            <label htmlFor="event-title" className="block text-[11px] font-black uppercase tracking-wider text-[#e8d8c9] mb-2">TITULO</label>
             <input
+              id="event-title"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
               maxLength={300}
-              className="w-full bg-[#0a0a0a] border border-[#4b607f]/30 text-[#e8d8c9] px-3 py-2 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
+              className="w-full bg-[#0a0a0a] border-2 border-[#4b607f] text-[#e8d8c9] px-4 py-3 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
               placeholder="Nome da atividade"
+              autoFocus
             />
           </div>
           <div>
-            <label className="block text-[10px] font-mono uppercase tracking-widest text-[#555] mb-1">DESCRICAO</label>
+            <label htmlFor="event-desc" className="block text-[11px] font-black uppercase tracking-wider text-[#e8d8c9] mb-2">DESCRICAO</label>
             <textarea
+              id="event-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={1000}
               rows={2}
-              className="w-full bg-[#0a0a0a] border border-[#4b607f]/30 text-[#e8d8c9] px-3 py-2 text-sm focus:outline-none focus:border-[#f3701e] transition-colors resize-none"
+              className="w-full bg-[#0a0a0a] border-2 border-[#4b607f] text-[#e8d8c9] px-4 py-3 text-sm focus:outline-none focus:border-[#f3701e] transition-colors resize-none"
               placeholder="Detalhes (opcional)"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-widest text-[#555] mb-1">INICIO</label>
+              <label htmlFor="event-start" className="block text-[11px] font-black uppercase tracking-wider text-[#e8d8c9] mb-2">INICIO</label>
               <select
+                id="event-start"
                 value={startHour}
                 onChange={(e) => {
                   const h = parseInt(e.target.value);
                   setStartHour(h);
                   if (endHour <= h) setEndHour(h + 1);
                 }}
-                className="w-full bg-[#0a0a0a] border border-[#4b607f]/30 text-[#e8d8c9] px-3 py-2 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
+                className="w-full bg-[#0a0a0a] border-2 border-[#4b607f] text-[#e8d8c9] px-4 py-3 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
               >
                 {HOURS.map((h) => (<option key={h} value={h}>{formatHour(h)}</option>))}
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-widest text-[#555] mb-1">FIM</label>
+              <label htmlFor="event-end" className="block text-[11px] font-black uppercase tracking-wider text-[#e8d8c9] mb-2">FIM</label>
               <select
+                id="event-end"
                 value={endHour}
                 onChange={(e) => setEndHour(parseInt(e.target.value))}
-                className="w-full bg-[#0a0a0a] border border-[#4b607f]/30 text-[#e8d8c9] px-3 py-2 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
+                className="w-full bg-[#0a0a0a] border-2 border-[#4b607f] text-[#e8d8c9] px-4 py-3 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
               >
                 {HOURS.filter((h) => h > startHour).map((h) => (<option key={h} value={h}>{formatHour(h)}</option>))}
               </select>
             </div>
           </div>
-          <div>
-            <label className="block text-[10px] font-mono uppercase tracking-widest text-[#555] mb-2">TIPO</label>
+          <fieldset>
+            <legend className="block text-[11px] font-black uppercase tracking-wider text-[#e8d8c9] mb-2">TIPO</legend>
             <div className="flex gap-2">
               {(["study", "work", "routine"] as const).map((type) => (
                 <button
                   key={type}
                   type="button"
                   onClick={() => setEventType(type)}
-                  className={`flex-1 py-2 text-[10px] font-bold uppercase tracking-wider border transition-all ${
+                  className={`flex-1 py-3 text-[11px] font-black uppercase tracking-wider border-2 transition-all ${
                     eventType === type
                       ? "bg-[#f3701e] text-[#111111] border-[#f3701e]"
-                      : "bg-transparent text-[#555] border-[#2a2a2a] hover:border-[#4b607f]"
+                      : "bg-transparent text-[#e8d8c9]/60 border-[#4b607f] hover:border-[#e8d8c9]/40"
                   }`}
+                  aria-pressed={eventType === type}
                 >
-                  {type === "study" ? "ESTUDO" : type === "work" ? "TRABALHO" : "ROTINA"}
+                  {TYPE_LABELS[type]}
                 </button>
               ))}
             </div>
-          </div>
-          <div>
-            <label className="block text-[10px] font-mono uppercase tracking-widest text-[#555] mb-2">COR</label>
-            <div className="flex gap-2 flex-wrap">
+          </fieldset>
+          <fieldset>
+            <legend className="block text-[11px] font-black uppercase tracking-wider text-[#e8d8c9] mb-2">COR</legend>
+            <div className="flex gap-3 flex-wrap">
               {EVENT_COLORS.map((c) => (
                 <button
                   key={c.value}
                   type="button"
                   onClick={() => setColor(c.value)}
-                  className={`h-7 w-7 border-2 transition-all ${color === c.value ? "border-white scale-110" : "border-transparent hover:border-[#555]"}`}
+                  className={`h-8 w-8 border-2 transition-all ${color === c.value ? "border-[#e8d8c9] scale-110" : "border-transparent hover:border-[#e8d8c9]/40"}`}
                   style={{ backgroundColor: c.value }}
                   title={c.label}
+                  aria-label={`Cor ${c.label}`}
+                  aria-pressed={color === c.value}
                 />
               ))}
             </div>
-          </div>
-          <div>
-            <label className="block text-[10px] font-mono uppercase tracking-widest text-[#555] mb-2">TEXTURA</label>
+          </fieldset>
+          <fieldset>
+            <legend className="block text-[11px] font-black uppercase tracking-wider text-[#e8d8c9] mb-2">TEXTURA</legend>
             <div className="flex gap-2">
               {PATTERN_OPTIONS.map((p) => (
                 <button
                   key={p.value}
                   type="button"
                   onClick={() => setPattern(p.value)}
-                  className={`flex-1 py-2 text-[9px] font-bold uppercase tracking-wider border transition-all ${
-                    pattern === p.value ? "bg-[#4b607f] text-[#e8d8c9] border-[#4b607f]" : "bg-transparent text-[#555] border-[#2a2a2a] hover:border-[#4b607f]"
+                  className={`flex-1 py-3 text-[11px] font-black uppercase tracking-wider border-2 transition-all ${
+                    pattern === p.value ? "bg-[#4b607f] text-[#e8d8c9] border-[#4b607f]" : "bg-transparent text-[#e8d8c9]/60 border-[#4b607f] hover:border-[#e8d8c9]/40"
                   }`}
+                  aria-pressed={pattern === p.value}
                 >
                   {p.label}
                 </button>
               ))}
             </div>
-          </div>
+          </fieldset>
           <div>
-            <div className="flex items-center gap-3 mb-2">
-              <label className="text-[10px] font-mono uppercase tracking-widest text-[#555]">RECORRENTE</label>
+            <div className="flex items-center gap-4 mb-3">
+              <label htmlFor="recurring-toggle" className="text-[11px] font-black uppercase tracking-wider text-[#e8d8c9]">RECORRENTE</label>
               <button
+                id="recurring-toggle"
                 type="button"
                 onClick={() => setIsRecurring(!isRecurring)}
-                className={`relative w-9 h-5 transition-colors ${isRecurring ? "bg-[#f3701e]" : "bg-[#2a2a2a]"}`}
+                className={`relative w-11 h-6 transition-colors ${isRecurring ? "bg-[#f3701e]" : "bg-[#4b607f]"}`}
+                role="switch"
+                aria-checked={isRecurring}
               >
-                <span className={`absolute top-[2px] w-4 h-4 bg-[#e8d8c9] transition-all ${isRecurring ? "left-[18px]" : "left-[2px]"}`} />
+                <span className={`absolute top-[3px] w-[18px] h-[18px] bg-[#e8d8c9] transition-all ${isRecurring ? "left-[22px]" : "left-[3px]"}`} />
               </button>
-              {isRecurring && <Repeat className="h-3.5 w-3.5 text-[#f3701e]" />}
+              {isRecurring && <Repeat className="h-4 w-4 text-[#f3701e]" aria-hidden="true" />}
             </div>
             {isRecurring && (
-              <div className="space-y-3">
+              <div className="space-y-4 pl-0 border-l-2 border-[#4b607f] ml-2 pl-4">
                 <div>
-                  <label className="block text-[9px] font-mono uppercase tracking-widest text-[#444] mb-1">FREQUENCIA</label>
-                  <div className="flex gap-1 flex-wrap">
+                  <span className="block text-[10px] font-black uppercase tracking-wider text-[#e8d8c9]/70 mb-2">FREQUENCIA</span>
+                  <div className="flex gap-2 flex-wrap">
                     {RECURRENCE_OPTIONS.map((r) => (
                       <button
                         key={r.value}
                         type="button"
                         onClick={() => setRecurrenceType(r.value)}
-                        className={`px-2 py-1.5 text-[9px] font-bold uppercase tracking-wider border transition-all ${
-                          recurrenceType === r.value ? "bg-[#f3701e] text-[#111111] border-[#f3701e]" : "bg-transparent text-[#555] border-[#2a2a2a] hover:border-[#4b607f]"
+                        className={`px-3 py-2 text-[10px] font-black uppercase tracking-wider border-2 transition-all ${
+                          recurrenceType === r.value ? "bg-[#f3701e] text-[#111111] border-[#f3701e]" : "bg-transparent text-[#e8d8c9]/60 border-[#4b607f] hover:border-[#e8d8c9]/40"
                         }`}
+                        aria-pressed={recurrenceType === r.value}
                       >
                         {r.label}
                       </button>
@@ -432,12 +488,13 @@ function CreateEventModal({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[9px] font-mono uppercase tracking-widest text-[#444] mb-1">REPETIR ATE</label>
+                  <label htmlFor="recurrence-end" className="block text-[10px] font-black uppercase tracking-wider text-[#e8d8c9]/70 mb-2">REPETIR ATE</label>
                   <input
+                    id="recurrence-end"
                     type="date"
                     value={recurrenceEndDate}
                     onChange={(e) => setRecurrenceEndDate(e.target.value)}
-                    className="w-full bg-[#0a0a0a] border border-[#4b607f]/30 text-[#e8d8c9] px-3 py-2 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
+                    className="w-full bg-[#0a0a0a] border-2 border-[#4b607f] text-[#e8d8c9] px-4 py-3 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
                   />
                 </div>
               </div>
@@ -445,7 +502,7 @@ function CreateEventModal({
           </div>
           <button
             type="submit"
-            className="w-full bg-[#f3701e] text-[#111111] py-2.5 text-xs font-black uppercase tracking-wider hover:shadow-[4px_4px_0px_0px_rgba(243,112,30,0.4)] transition-all"
+            className="w-full bg-[#f3701e] text-[#111111] py-3 text-sm font-black uppercase tracking-wider hover:shadow-[4px_4px_0px_0px_#4b607f] hover:translate-y-[2px] hover:translate-x-[2px] transition-all"
           >
             CRIAR ATIVIDADE
           </button>
@@ -469,20 +526,36 @@ function ContextMenu({
   onDelete: (id: string) => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const start = parseEventDate(event.start_time);
+  const end = parseEventDate(event.end_time);
+  const timeStr = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")} - ${String(end.getHours()).padStart(2, "0")}:${String(end.getMinutes()).padStart(2, "0")}`;
+
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose();
     };
+    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("keydown", onEsc);
+    return () => { document.removeEventListener("mousedown", handler); document.removeEventListener("keydown", onEsc); };
   }, [onClose]);
+
   return (
-    <div ref={menuRef} className="fixed z-[90] bg-[#111] border border-[#4b607f]/30 shadow-[4px_4px_0px_0px_rgba(75,96,127,0.2)]" style={{ top: y, left: x }}>
-      <div className="p-2 border-b border-[#4b607f]/20">
-        <p className="text-[10px] font-bold uppercase text-[#e8d8c9] truncate max-w-[200px]">{event.title}</p>
+    <div ref={menuRef} className="fixed z-[90] bg-[#111111] border-2 border-[#4b607f] shadow-[4px_4px_0px_0px_#f3701e] min-w-[220px]" style={{ top: y, left: x }} role="menu">
+      <div className="p-4 border-b-2 border-[#4b607f]">
+        <p className="text-sm font-black uppercase tracking-tight text-[#e8d8c9]">{event.title}</p>
+        <p className="text-[11px] font-mono text-[#e8d8c9]/70 mt-1">{timeStr}</p>
+        <p className="text-[10px] font-black uppercase mt-1" style={{ color: event.color }}>
+          {TYPE_LABELS[event.event_type] || event.event_type}
+        </p>
       </div>
-      <button onClick={() => { onDelete(event.id); onClose(); }} className="flex items-center gap-2 w-full px-3 py-2 text-[11px] text-red-400 hover:bg-red-400/10 transition-colors">
-        <Trash2 className="h-3 w-3" /> EXCLUIR
+      <button
+        onClick={() => { onDelete(event.id); onClose(); }}
+        className="flex items-center gap-3 w-full px-4 py-3 text-[12px] font-bold text-[#c0392b] hover:bg-[#c0392b]/10 transition-colors"
+        role="menuitem"
+      >
+        <Trash2 className="h-4 w-4" />
+        EXCLUIR
       </button>
     </div>
   );
@@ -530,7 +603,7 @@ export default function CalendarPage() {
   }, [monday, weekEnd]);
 
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 8 * CELL_HEIGHT;
+    if (scrollRef.current) scrollRef.current.scrollTop = 7 * CELL_HEIGHT;
   }, []);
 
   const handleCellClick = (dayIndex: number, hour: number) => {
@@ -613,52 +686,87 @@ export default function CalendarPage() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] flex flex-col">
-      <div className="p-6 pb-0">
-        <header className="flex items-center justify-between mb-4">
+      <header className="p-6 pb-0">
+        <div className="flex items-center justify-between mb-5">
           <div>
-            <h1 className="text-xl font-black text-[#e8d8c9] tracking-tighter uppercase">CALENDARIO TATICO</h1>
-            <p className="text-[10px] font-mono text-[#555] uppercase tracking-widest mt-0.5">GESTAO DE TEMPO E ATIVIDADES</p>
+            <h1 className="text-2xl font-black text-[#e8d8c9] tracking-tighter uppercase">CALENDARIO TATICO</h1>
+            <p className="text-[11px] font-mono text-[#e8d8c9]/50 uppercase tracking-widest mt-1">GESTAO DE TEMPO E ATIVIDADES</p>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setMonday(getMonday(new Date()))} className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider border border-[#4b607f]/30 text-[#4b607f] hover:bg-[#4b607f] hover:text-[#e8d8c9] transition-all">HOJE</button>
-            <button onClick={() => { const p = new Date(monday); p.setDate(p.getDate() - 7); setMonday(p); }} className="p-1.5 border border-[#2a2a2a] text-[#555] hover:text-[#e8d8c9] hover:border-[#4b607f] transition-all"><ChevronLeft className="h-4 w-4" /></button>
-            <span className="text-xs font-mono text-[#e8d8c9] min-w-[160px] text-center">{weekLabel}</span>
-            <button onClick={() => { const n = new Date(monday); n.setDate(n.getDate() + 7); setMonday(n); }} className="p-1.5 border border-[#2a2a2a] text-[#555] hover:text-[#e8d8c9] hover:border-[#4b607f] transition-all"><ChevronRight className="h-4 w-4" /></button>
-            <button onClick={() => { setSelectedDay(weekDays[0]); setSelectedHour(new Date().getHours()); setShowCreateModal(true); }} className="flex items-center gap-1.5 px-3 py-1.5 bg-[#f3701e] text-[#111111] text-[10px] font-bold uppercase tracking-wider hover:shadow-[4px_4px_0px_0px_rgba(243,112,30,0.4)] transition-all ml-2"><Plus className="h-3.5 w-3.5" />NOVA</button>
-          </div>
-        </header>
+          <nav className="flex items-center gap-3" aria-label="Navegacao da semana">
+            <button
+              onClick={() => setMonday(getMonday(new Date()))}
+              className="px-4 py-2 text-[11px] font-black uppercase tracking-wider border-2 border-[#4b607f] text-[#e8d8c9] hover:bg-[#4b607f] hover:text-[#e8d8c9] transition-all"
+              aria-label="Ir para semana atual"
+            >
+              HOJE
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => { const p = new Date(monday); p.setDate(p.getDate() - 7); setMonday(p); }}
+                className="p-2 border-2 border-[#4b607f] text-[#e8d8c9] hover:bg-[#4b607f] transition-all"
+                aria-label="Semana anterior"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <time className="text-xs font-black text-[#e8d8c9] min-w-[180px] text-center tracking-tight" dateTime={weekDays[0].date.toISOString().slice(0, 10)}>
+                {weekLabel}
+              </time>
+              <button
+                onClick={() => { const n = new Date(monday); n.setDate(n.getDate() + 7); setMonday(n); }}
+                className="p-2 border-2 border-[#4b607f] text-[#e8d8c9] hover:bg-[#4b607f] transition-all"
+                aria-label="Proxima semana"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+            <button
+              onClick={() => { setSelectedDay(weekDays[0]); setSelectedHour(new Date().getHours()); setShowCreateModal(true); }}
+              className="flex items-center gap-2 px-4 py-2 bg-[#f3701e] text-[#111111] text-[11px] font-black uppercase tracking-wider hover:shadow-[4px_4px_0px_0px_#4b607f] hover:translate-y-[2px] hover:translate-x-[2px] transition-all"
+              aria-label="Criar nova atividade"
+            >
+              <Plus className="h-4 w-4" />
+              NOVA
+            </button>
+          </nav>
+        </div>
+
         {error && (
-          <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 px-4 py-2 mb-3">
-            <AlertTriangle className="h-3.5 w-3.5 text-red-400 flex-shrink-0" />
-            <p className="text-[11px] text-red-400">{error}</p>
-            <button onClick={() => setError(null)} className="ml-auto"><X className="h-3 w-3 text-red-400/60 hover:text-red-400" /></button>
+          <div className="flex items-center gap-3 bg-[#c0392b]/15 border-2 border-[#c0392b]/40 px-4 py-3 mb-4" role="alert">
+            <AlertTriangle className="h-4 w-4 text-[#c0392b] flex-shrink-0" aria-hidden="true" />
+            <p className="text-[12px] font-bold text-[#c0392b]">{error}</p>
+            <button onClick={() => setError(null)} className="ml-auto" aria-label="Fechar erro">
+              <X className="h-4 w-4 text-[#c0392b]/60 hover:text-[#c0392b]" />
+            </button>
           </div>
         )}
-      </div>
+      </header>
 
-      <div className="flex-1 overflow-auto px-6 pb-6" ref={scrollRef}>
+      <div className="flex-1 overflow-auto px-6 pb-6" ref={scrollRef} role="grid" aria-label="Grade do calendario semanal">
         <div className="flex">
-          <div className="w-[52px] flex-shrink-0">
-            <div className="h-[40px] border-b border-[#4b607f]/20" />
+          <div className="w-[60px] flex-shrink-0" aria-hidden="true">
+            <div className="h-[48px] border-b-2 border-[#4b607f]/30" />
             {HOURS.map((hour) => (
-              <div key={hour} className="border-b border-[#4b607f]/10 pr-2 text-right" style={{ height: CELL_HEIGHT }}>
-                <span className="text-[9px] font-mono text-[#444] relative top-[-6px]">{formatHour(hour)}</span>
+              <div key={hour} className="border-b border-[#4b607f]/15 pr-3 text-right" style={{ height: CELL_HEIGHT }}>
+                <span className="text-[10px] font-black text-[#e8d8c9]/50 relative top-[-8px] tracking-tight">{formatHour(hour)}</span>
               </div>
             ))}
           </div>
 
           <div className="flex-1">
-            <div className="grid grid-cols-7 border-l border-t border-[#4b607f]/30">
+            <div className="grid grid-cols-7 border-l-2 border-t-2 border-[#4b607f]/40">
               {weekDays.map((day, i) => (
-                <div key={i} className={`h-[40px] flex flex-col items-center justify-center border-b border-r border-[#4b607f]/30 ${day.isToday ? "bg-[#f3701e]/10" : ""}`}>
-                  <span className="text-[9px] font-mono text-[#555] uppercase tracking-widest">{day.label}</span>
-                  <span className={`text-sm font-black ${day.isToday ? "text-[#f3701e]" : "text-[#e8d8c9]"}`}>{day.dayNum}</span>
+                <div
+                  key={i}
+                  className={`h-[48px] flex flex-col items-center justify-center border-b-2 border-r-2 border-[#4b607f]/40 ${day.isToday ? "bg-[#f3701e]/15" : "bg-[#111111]"}`}
+                >
+                  <span className="text-[10px] font-black text-[#e8d8c9]/60 uppercase tracking-widest">{day.label}</span>
+                  <span className={`text-base font-black ${day.isToday ? "text-[#f3701e]" : "text-[#e8d8c9]"}`}>{day.dayNum}</span>
                 </div>
               ))}
             </div>
 
             <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-              <div className="grid grid-cols-7 border-l border-[#4b607f]/20">
+              <div className="grid grid-cols-7 border-l-2 border-[#4b607f]/20">
                 {weekDays.map((_, dayIndex) => (
                   <div key={dayIndex}>
                     <DayColumn
@@ -674,11 +782,13 @@ export default function CalendarPage() {
               <DragOverlay dropAnimation={null}>
                 {activeEvent ? (
                   <div
-                    className="px-2 py-1 shadow-[6px_6px_0px_0px_rgba(0,0,0,0.5)] opacity-90 pointer-events-none"
-                    style={{ ...patternStyle(activeEvent.color, activeEvent.pattern), width: 140, borderLeft: `3px solid ${activeEvent.color}`, height: CELL_HEIGHT }}
+                    className="px-3 py-2 shadow-[6px_6px_0px_0px_#4b607f] opacity-90 pointer-events-none"
+                    style={{ ...patternStyle(activeEvent.color, activeEvent.pattern), width: 150, borderLeft: `4px solid ${activeEvent.color}`, height: CELL_HEIGHT }}
                   >
-                    <p className="text-[10px] font-bold uppercase tracking-tighter truncate text-[#e8d8c9]">{activeEvent.title}</p>
-                    <p className="text-[8px] font-mono text-[#e8d8c9]/60">{formatHour(new Date(activeEvent.start_time).getHours())}-{formatHour(new Date(activeEvent.end_time).getHours())}</p>
+                    <p className="text-[11px] font-bold uppercase tracking-tight truncate text-[#e8d8c9]">{activeEvent.title}</p>
+                    <p className="text-[9px] font-mono text-[#e8d8c9]/70">
+                      {formatHour(new Date(activeEvent.start_time).getHours())}-{formatHour(new Date(activeEvent.end_time).getHours())}
+                    </p>
                   </div>
                 ) : null}
               </DragOverlay>
@@ -687,9 +797,9 @@ export default function CalendarPage() {
         </div>
 
         {loading && (
-          <div className="flex items-center justify-center py-8 gap-2">
-            <Loader2 className="h-4 w-4 text-[#f3701e] animate-spin" />
-            <span className="text-[11px] text-[#555] font-mono">CARREGANDO...</span>
+          <div className="flex items-center justify-center py-12 gap-3">
+            <Loader2 className="h-5 w-5 text-[#f3701e] animate-spin" aria-hidden="true" />
+            <span className="text-[12px] font-black text-[#e8d8c9]/60 uppercase tracking-wider">Carregando...</span>
           </div>
         )}
       </div>

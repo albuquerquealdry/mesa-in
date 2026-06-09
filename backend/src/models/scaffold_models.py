@@ -67,6 +67,15 @@ class ScaffoldBlock(BaseModel):
         default=None,
         description="Prioridade de leitura para external-resource: read-now ou read-later"
     )
+    resource_type: Optional[str] = Field(
+        default=None,
+        description="Tipo de recurso para external-resource: video, academic-paper, official-doc"
+    )
+    justification: Optional[str] = Field(
+        default=None,
+        max_length=300,
+        description="Justificativa curta do porque este material foi selecionado"
+    )
 
 
 class ScaffoldPage(BaseModel):

@@ -11,3 +11,4 @@ python-dotenv>=1.0.0
 sqlmodel>=0.0.22
 sqlalchemy>=2.0.0
 weaviate-client>=4.0.0
+openai>=1.0.0

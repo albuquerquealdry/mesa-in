@@ -23,6 +23,8 @@ from src.api.routers import blocks
 from src.api.routers import pages
 from src.api.routers import graph
 from src.api.routers import calendar
+from src.api.routers import infographic
+from src.api.routers import routine
 from src.core.database import create_mesain_tables
 import src.models.db_models  # noqa: F401 - registra tabelas no SQLModel.metadata
 
@@ -75,6 +77,8 @@ app.include_router(blocks.router, prefix="/api/v1")
 app.include_router(pages.router, prefix="/api/v1")
 app.include_router(graph.router, prefix="/api/v1")
 app.include_router(calendar.router, prefix="/api/v1")
+app.include_router(infographic.router, prefix="/api/v1")
+app.include_router(routine.router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["health"])

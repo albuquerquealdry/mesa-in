@@ -31,6 +31,7 @@ class CalendarEventCreate(BaseModel):
     pattern: str = Field(default="solid", pattern=r"^(solid|dashed|dotted)$")
     is_recurring: bool = Field(default=False)
     recurrence_type: str = Field(default="none", pattern=r"^(none|daily|weekly|biweekly|monthly)$")
+    recurrence_pattern: str = Field(default="", max_length=50)
     recurrence_end_date: Optional[datetime] = None
     related_notebook_id: Optional[str] = Field(default=None, max_length=36)
 
@@ -46,6 +47,7 @@ class CalendarEventUpdate(BaseModel):
     pattern: Optional[str] = Field(default=None, pattern=r"^(solid|dashed|dotted)$")
     is_recurring: Optional[bool] = None
     recurrence_type: Optional[str] = Field(default=None, pattern=r"^(none|daily|weekly|biweekly|monthly)$")
+    recurrence_pattern: Optional[str] = Field(default=None, max_length=50)
     recurrence_end_date: Optional[datetime] = None
     related_notebook_id: Optional[str] = Field(default=None, max_length=36)
 
@@ -62,6 +64,7 @@ class CalendarEventResponse(BaseModel):
     pattern: str = "solid"
     is_recurring: bool = False
     recurrence_type: str = "none"
+    recurrence_pattern: str = ""
     recurrence_end_date: Optional[datetime] = None
     related_notebook_id: Optional[str] = None
     created_at: datetime
@@ -81,6 +84,7 @@ def _serialize_event(event: CalendarEvent) -> CalendarEventResponse:
         pattern=event.pattern,
         is_recurring=event.is_recurring,
         recurrence_type=event.recurrence_type,
+        recurrence_pattern=event.recurrence_pattern,
         recurrence_end_date=event.recurrence_end_date,
         related_notebook_id=event.related_notebook_id,
         created_at=event.created_at,
@@ -146,6 +150,7 @@ async def create_event(
             pattern=request.pattern,
             is_recurring=request.is_recurring,
             recurrence_type=request.recurrence_type,
+            recurrence_pattern=request.recurrence_pattern,
             recurrence_end_date=request.recurrence_end_date,
             related_notebook_id=request.related_notebook_id,
         )

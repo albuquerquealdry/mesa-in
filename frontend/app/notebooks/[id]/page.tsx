@@ -1,10 +1,79 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  type Node,
+  type Edge,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import dagre from "dagre";
+
+interface RawNode {
+  id: string;
+  label: string;
+  node_type?: string;
+}
+
+interface RawEdge {
+  id: string;
+  source: string;
+  target: string;
+}
+
+function layoutWithDagre(rawNodes: RawNode[], rawEdges: RawEdge[]): { nodes: Node[]; edges: Edge[] } {
+  const g = new dagre.graphlib.Graph();
+  g.setDefaultEdgeLabel(() => ({}));
+  g.setGraph({ rankdir: "TB", ranksep: 80, nodesep: 50 });
+
+  rawNodes.forEach((n) => {
+    g.setNode(n.id, { width: 160, height: 40, label: n.label || n.id });
+  });
+  rawEdges.forEach((e) => {
+    if (g.hasNode(e.source) && g.hasNode(e.target)) {
+      g.setEdge(e.source, e.target);
+    }
+  });
+
+  dagre.layout(g);
+
+  const nodes: Node[] = rawNodes.map((n) => {
+    const pos = g.node(n.id);
+    return {
+      id: n.id,
+      type: "default",
+      position: { x: pos.x - 80, y: pos.y - 20 },
+      data: { label: n.label || n.id },
+      style: {
+        background: n.node_type === "root" ? "#f3701e" : "#111",
+        color: n.node_type === "root" ? "#111" : "#e8d8c9",
+        border: "2px solid #4b607f",
+        borderRadius: 0,
+        fontSize: 11,
+        fontWeight: "bold",
+        textTransform: "uppercase",
+        padding: "6px 10px",
+        fontFamily: "monospace",
+      },
+    };
+  });
+
+  const edges: Edge[] = rawEdges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    style: { stroke: "#4b607f", strokeWidth: 2 },
+    animated: false,
+  }));
+
+  return { nodes, edges };
+}
 import {
   Lightbulb,
   ArrowLeft,
@@ -22,12 +91,25 @@ import {
   CheckCircle2,
   Globe,
   Wrench,
+  Play,
+  ChevronUp,
+  ChevronDown,
+  Network,
+  Type,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   getNotebook,
   updatePageStatus,
   deletePage,
+  createCustomTextBlock,
+  generateInfographic,
+  expandInfographicNode,
+  updateInfographicContent,
+  deleteBlock,
+  reorderBlocks,
+  updateBlockContent,
   ApiError,
 } from "@/services/api";
 import type {
@@ -111,30 +193,49 @@ function LegacyBlock({ block }: { block: NotebookBlockResponse }) {
 function ExternalResourceBlock({ block, notebookId }: { block: NotebookBlockResponse; notebookId: string }) {
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
+  const resourceType = block.resource_type || "";
+  const isVideo = resourceType === "video";
+  const isAcademic = resourceType === "academic-paper";
+  const isOfficial = resourceType === "official-doc";
+
+  const Icon = isVideo ? Play : isAcademic ? BookOpen : Globe;
+  const typeTag = isVideo ? "VIDEO" : isAcademic ? "ACADEMICO" : isOfficial ? "DOCUMENTACAO" : "RECURSO";
+  const tagBg = isVideo ? "bg-[#2a2a2a] text-[#e8d8c9]" : isAcademic ? "bg-[#4b607f] text-[#e8d8c9]" : "bg-[#f3701e]/10 text-[#f3701e]";
+  const iconBg = isVideo ? "bg-[#2a2a2a]" : isAcademic ? "bg-[#4b607f]/20" : "bg-[#f3701e]/10";
+  const iconColor = isVideo ? "text-[#e8d8c9]" : isAcademic ? "text-[#4b607f]" : "text-[#f3701e]";
+
   return (
     <>
       <div className="my-3 bg-[#111] border border-[#1e1e1e] hover:border-b-[#f3701e] hover:border-b-2 transition-colors group">
         <div className="flex items-center gap-3 p-3">
-          <div className="h-8 w-8 bg-[#f3701e]/10 border border-[#f3701e]/20 flex items-center justify-center flex-shrink-0">
-            <Globe className="h-4 w-4 text-[#f3701e]" />
+          <div className={`h-8 w-8 ${iconBg} border border-[#2a2a2a] flex items-center justify-center flex-shrink-0`}>
+            <Icon className={`h-4 w-4 ${iconColor}`} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`${tagBg} text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 flex-shrink-0`}>
+                {typeTag}
+              </span>
               <p className="text-[#e8d8c9] text-sm font-medium truncate group-hover:text-[#f3701e] transition-colors">
                 {block.content}
               </p>
               {block.reading_priority === "read-now" && (
-                <span className="bg-[#f3701e] text-[#111111] text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 flex-shrink-0">
+                <span className="bg-[#f3701e] text-[#111111] text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 flex-shrink-0">
                   LER AGORA
                 </span>
               )}
               {block.reading_priority === "read-later" && (
-                <span className="bg-[#4b607f] text-[#e8d8c9] text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 flex-shrink-0">
+                <span className="bg-[#4b607f] text-[#e8d8c9] text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 flex-shrink-0">
                   LER DEPOIS
                 </span>
               )}
             </div>
-            {block.trigger_moment && (
+            {block.justification && (
+              <p className="text-[10px] text-[#888] mt-0.5 italic truncate">
+                {block.justification}
+              </p>
+            )}
+            {!block.justification && block.trigger_moment && (
               <p className="text-[10px] text-[#555] font-mono mt-0.5 truncate">
                 {block.trigger_moment}
               </p>
@@ -213,44 +314,357 @@ function PracticalExerciseBlock({ block }: { block: NotebookBlockResponse }) {
   );
 }
 
-function PageRenderer({ page, notebookId }: { page: NotebookPageResponse; notebookId: string }) {
+function CustomTextBlock({
+  block,
+  onUpdate,
+}: {
+  block: NotebookBlockResponse;
+  onUpdate: (id: string, content: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(block.content);
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await onUpdate(block.id, text);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="my-3 border-l-2 border-[#4b607f] pl-3 py-1">
+      <div className="flex items-center gap-2 mb-1 text-[#4b607f]">
+        <Type className="h-3.5 w-3.5" />
+        <span className="text-[10px] font-mono uppercase tracking-widest font-bold">
+          Anotacao
+        </span>
+      </div>
+      {editing ? (
+        <div>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={4}
+            maxLength={5000}
+            className="w-full bg-[#0a0a0a] border border-[#4b607f]/30 text-[#e8d8c9] px-3 py-2 text-sm focus:outline-none focus:border-[#f3701e] transition-colors resize-none"
+          />
+          <div className="flex gap-2 mt-2">
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="px-3 py-1 bg-[#f3701e] text-[#111] text-[10px] font-bold uppercase tracking-wider hover:shadow-[2px_2px_0px_0px_rgba(243,112,30,0.3)] transition-all disabled:opacity-50"
+            >
+              {saving ? "SALVANDO..." : "SALVAR"}
+            </button>
+            <button
+              onClick={() => { setText(block.content); setEditing(false); }}
+              className="px-3 py-1 border border-[#2a2a2a] text-[#555] text-[10px] font-bold uppercase tracking-wider hover:text-[#e8d8c9] transition-colors"
+            >
+              CANCELAR
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div
+          onClick={() => setEditing(true)}
+          className="cursor-pointer min-h-[40px]"
+        >
+          {block.content ? (
+            <p className="text-[#e8d8c9]/80 text-sm leading-relaxed whitespace-pre-wrap">{block.content}</p>
+          ) : (
+            <p className="text-[#333] text-sm italic">Clique para escrever...</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InfographicBlock({
+  block,
+  onDelete,
+  onRegenerate,
+  onContentChanged,
+}: {
+  block: NotebookBlockResponse;
+  onDelete: (blockId: string) => void;
+  onRegenerate: (blockId: string) => void;
+  onContentChanged: (blockId: string, data: { nodes: unknown[]; edges: unknown[] }) => void;
+}) {
+  const [localOverrides, setLocalOverrides] = useState<{ nodes: RawNode[]; edges: RawEdge[] } | null>(null);
+  const [selectedNode, setSelectedNode] = useState<string | null>(null);
+  const [expanding, setExpanding] = useState(false);
+
+  const parsedContent = useMemo(() => {
+    try {
+      const data = JSON.parse(block.content);
+      return {
+        nodes: (data.nodes || []) as RawNode[],
+        edges: (data.edges || []) as RawEdge[],
+      };
+    } catch {
+      return { nodes: [] as RawNode[], edges: [] as RawEdge[] };
+    }
+  }, [block.content]);
+
+  const rawData = localOverrides ?? parsedContent;
+
+  const layouted = useMemo(() => {
+    if (rawData.nodes.length === 0) return { nodes: [], edges: [] };
+    return layoutWithDagre(rawData.nodes, rawData.edges);
+  }, [rawData]);
+
+  const handleExpandNode = async () => {
+    if (!selectedNode) return;
+    const node = rawData.nodes.find((n) => n.id === selectedNode);
+    if (!node) return;
+
+    setExpanding(true);
+    try {
+      const result = await expandInfographicNode(block.id, node.label, block.placeholder || "");
+      const newData = {
+        nodes: [...rawData.nodes, ...result.new_nodes],
+        edges: [...rawData.edges, ...result.new_edges],
+      };
+      setLocalOverrides(newData);
+      onContentChanged(block.id, newData);
+      setSelectedNode(null);
+    } catch {
+      // erro silencioso
+    } finally {
+      setExpanding(false);
+    }
+  };
+
+  if (rawData.nodes.length === 0) {
+    return (
+      <div className="my-3 h-24 border-2 border-[#4b607f] bg-[#111] flex items-center justify-center">
+        <p className="text-[#555] text-xs font-mono uppercase">Mapa mental vazio</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="my-3 border-2 border-[#4b607f] bg-[#111]">
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b-2 border-[#4b607f] bg-[#0d0d0d]">
+        <Network className="h-3.5 w-3.5 text-[#4b607f]" />
+        <span className="text-[10px] font-mono uppercase tracking-widest text-[#4b607f] font-bold">
+          Mapa Mental
+        </span>
+        <span className="text-[9px] font-mono text-[#555]">
+          {rawData.nodes.length} nos / {rawData.edges.length} conexoes
+        </span>
+        <div className="ml-auto flex gap-1">
+          <button
+            onClick={() => onRegenerate(block.id)}
+            className="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider border border-[#4b607f]/30 text-[#4b607f] hover:bg-[#4b607f] hover:text-[#e8d8c9] transition-colors"
+          >
+            REGERAR + DETALHES
+          </button>
+          <button
+            onClick={() => onDelete(block.id)}
+            className="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider border border-red-500/30 text-red-400 hover:bg-red-500/20 transition-colors"
+          >
+            DELETAR
+          </button>
+        </div>
+      </div>
+      <div className="h-96 overflow-hidden relative">
+        <ReactFlow
+          nodes={layouted.nodes}
+          edges={layouted.edges}
+          fitView
+          proOptions={{ hideAttribution: true }}
+          minZoom={0.3}
+          maxZoom={2}
+          onNodeClick={(_, n) => setSelectedNode(n.id)}
+          onPaneClick={() => setSelectedNode(null)}
+          defaultEdgeOptions={{
+            style: { stroke: "#4b607f", strokeWidth: 2 },
+            animated: false,
+          }}
+        >
+          <Background color="#2a2a2a" gap={20} size={1} />
+          <Controls
+            showInteractive={false}
+            style={{ border: "1px solid #2a2a2a", background: "#111" }}
+          />
+        </ReactFlow>
+        {selectedNode && (
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 bg-[#0d0d0d] border border-[#f3701e] shadow-[4px_4px_0px_0px_rgba(243,112,30,0.3)]">
+            <button
+              onClick={handleExpandNode}
+              disabled={expanding}
+              className="px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-[#f3701e] hover:bg-[#f3701e] hover:text-[#111] transition-colors disabled:opacity-50 flex items-center gap-2"
+            >
+              {expanding ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
+              EXPANDIR CONCEITO
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InsertBlockMenu({
+  onInsertText,
+  onInsertInfographic,
+}: {
+  onInsertText: () => void;
+  onInsertInfographic: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="relative my-1">
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full h-6 flex items-center justify-center border border-dashed border-[#2a2a2a] hover:border-[#4b607f] text-[#333] hover:text-[#555] transition-colors"
+      >
+        <Plus className="h-3 w-3" />
+      </button>
+      {open && (
+        <div className="absolute left-1/2 -translate-x-1/2 z-20 bg-[#111] border border-[#4b607f]/30 shadow-[4px_4px_0px_0px_rgba(75,96,127,0.2)] mt-1">
+          <button
+            onClick={() => { setOpen(false); onInsertText(); }}
+            className="flex items-center gap-2 w-full px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[#e8d8c9] hover:bg-[#1a1a1a] transition-colors"
+          >
+            <Type className="h-3 w-3 text-[#4b607f]" />
+            Novo Texto
+          </button>
+          <button
+            onClick={() => { setOpen(false); onInsertInfographic(); }}
+            className="flex items-center gap-2 w-full px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[#e8d8c9] hover:bg-[#1a1a1a] transition-colors"
+          >
+            <Network className="h-3 w-3 text-[#f3701e]" />
+            Gerar Mapa Mental
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BlockReorderButtons({
+  onMoveUp,
+  onMoveDown,
+  canMoveUp,
+  canMoveDown,
+}: {
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+      <button
+        onClick={onMoveUp}
+        disabled={!canMoveUp}
+        className="text-[#333] hover:text-[#f3701e] disabled:text-[#1e1e1e] transition-colors"
+      >
+        <ChevronUp className="h-3 w-3" />
+      </button>
+      <button
+        onClick={onMoveDown}
+        disabled={!canMoveDown}
+        className="text-[#333] hover:text-[#f3701e] disabled:text-[#1e1e1e] transition-colors"
+      >
+        <ChevronDown className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
+
+function PageRenderer({
+  page,
+  notebookId,
+  onInsertText,
+  onInsertInfographic,
+  onUpdateBlockContent,
+  onMoveBlock,
+  onDeleteBlock,
+  onRegenerateInfographic,
+  onInfographicContentChanged,
+}: {
+  page: NotebookPageResponse;
+  notebookId: string;
+  onInsertText: (pageId: string, sortOrder: number) => void;
+  onInsertInfographic: (pageId: string, sortOrder: number) => void;
+  onUpdateBlockContent: (blockId: string, content: string) => void;
+  onMoveBlock: (pageId: string, blockIds: string[], fromIndex: number, toIndex: number) => void;
+  onDeleteBlock: (blockId: string) => void;
+  onRegenerateInfographic: (blockId: string) => void;
+  onInfographicContentChanged: (blockId: string, data: { nodes: unknown[]; edges: unknown[] }) => void;
+}) {
+  const sortedBlocks = [...page.blocks].sort((a, b) => a.sort_order - b.sort_order);
+  const blockIds = sortedBlocks.map((b) => b.id);
+
   return (
     <div>
       <h2 className="text-xl font-black text-[#e8d8c9] tracking-tight mb-4 pb-2 border-b border-[#1e1e1e]">
         {page.title}
       </h2>
-      <div className="space-y-2">
-        {page.blocks.map((block) => {
-          if (block.type === "foundation") {
-            return <FoundationBlock key={block.id} content={block.content} />;
-          }
-          if (block.type === "reference") {
-            return (
-              <ReferenceBlock
-                key={block.id}
-                content={block.content}
-                placeholder={block.placeholder}
+      <div>
+        <InsertBlockMenu
+          onInsertText={() => onInsertText(page.id, -1)}
+          onInsertInfographic={() => onInsertInfographic(page.id, -1)}
+        />
+        {sortedBlocks.map((block, idx) => (
+          <div key={block.id}>
+            <div className="group relative flex items-start gap-1">
+              <div className="flex-1 min-w-0">
+                {block.type === "foundation" && <FoundationBlock content={block.content} />}
+                {block.type === "reference" && (
+                  <ReferenceBlock content={block.content} placeholder={block.placeholder} />
+                )}
+                {block.type === "reflection-prompt" && (
+                  <ReflectionPromptBlock
+                    blockId={block.id}
+                    prompt={block.placeholder || block.content}
+                    initialResponse={block.user_response || ""}
+                  />
+                )}
+                {block.type === "external-resource" && (
+                  <ExternalResourceBlock block={block} notebookId={notebookId} />
+                )}
+                {block.type === "practical-exercise" && (
+                  <PracticalExerciseBlock block={block} />
+                )}
+                {block.type === "custom-text" && (
+                  <CustomTextBlock block={block} onUpdate={onUpdateBlockContent} />
+                )}
+                {block.type === "infographic" && (
+                  <InfographicBlock
+                    block={block}
+                    onDelete={onDeleteBlock}
+                    onRegenerate={onRegenerateInfographic}
+                    onContentChanged={onInfographicContentChanged}
+                  />
+                )}
+                {block.type !== "foundation" && block.type !== "reference" &&
+                  block.type !== "reflection-prompt" && block.type !== "external-resource" &&
+                  block.type !== "practical-exercise" && block.type !== "custom-text" &&
+                  block.type !== "infographic" && <LegacyBlock block={block} />}
+              </div>
+              <BlockReorderButtons
+                onMoveUp={() => onMoveBlock(page.id, blockIds, idx, idx - 1)}
+                onMoveDown={() => onMoveBlock(page.id, blockIds, idx, idx + 1)}
+                canMoveUp={idx > 0}
+                canMoveDown={idx < sortedBlocks.length - 1}
               />
-            );
-          }
-          if (block.type === "reflection-prompt") {
-            return (
-              <ReflectionPromptBlock
-                key={block.id}
-                blockId={block.id}
-                prompt={block.placeholder || block.content}
-                initialResponse={block.user_response || ""}
-              />
-            );
-          }
-          if (block.type === "external-resource") {
-            return <ExternalResourceBlock key={block.id} block={block} notebookId={notebookId} />;
-          }
-          if (block.type === "practical-exercise") {
-            return <PracticalExerciseBlock key={block.id} block={block} />;
-          }
-          return <LegacyBlock key={block.id} block={block} />;
-        })}
+            </div>
+            <InsertBlockMenu
+              onInsertText={() => onInsertText(page.id, block.sort_order)}
+              onInsertInfographic={() => onInsertInfographic(page.id, block.sort_order)}
+            />
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -385,6 +799,150 @@ export default function NotebookPage() {
       };
     });
     setActivePageId(page.id);
+  };
+
+  const handleInsertCustomText = async (pageId: string, sortOrder: number) => {
+    try {
+      const newBlock = await createCustomTextBlock(pageId, "", sortOrder);
+      setNotebook((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          pages: prev.pages.map((p) => {
+            if (p.id !== pageId) return p;
+            const blocks = [...p.blocks];
+            const insertIdx = blocks.findIndex((b) => b.sort_order > sortOrder);
+            const block: NotebookBlockResponse = {
+              id: newBlock.id,
+              type: "custom-text",
+              content: "",
+              placeholder: "",
+              sort_order: newBlock.sort_order,
+            };
+            if (insertIdx >= 0) {
+              blocks.splice(insertIdx, 0, block);
+            } else {
+              blocks.push(block);
+            }
+            return { ...p, blocks };
+          }),
+        };
+      });
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Erro ao criar bloco";
+      setErrorMsg(msg);
+    }
+  };
+
+  const [infographicTopic, setInfographicTopic] = useState("");
+  const [infographicSortOrder, setInfographicSortOrder] = useState(-1);
+  const [infographicPageId, setInfographicPageId] = useState("");
+  const [showInfographicInput, setShowInfographicInput] = useState(false);
+  const [generatingInfographic, setGeneratingInfographic] = useState(false);
+
+  const handleGenerateInfographic = async () => {
+    if (!infographicTopic.trim()) return;
+    setGeneratingInfographic(true);
+    try {
+      const result = await generateInfographic(infographicPageId, infographicTopic, infographicSortOrder);
+      setNotebook((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          pages: prev.pages.map((p) => {
+            if (p.id !== infographicPageId) return p;
+            return { ...p, blocks: [...p.blocks, {
+              id: result.block_id,
+              type: "infographic",
+              content: "",
+              placeholder: infographicTopic,
+              sort_order: infographicSortOrder + 1,
+            }] };
+          }),
+        };
+      });
+      setShowInfographicInput(false);
+      setInfographicTopic("");
+      await reloadNotebook();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Erro ao gerar mapa mental";
+      setErrorMsg(msg);
+    } finally {
+      setGeneratingInfographic(false);
+    }
+  };
+
+  const handleUpdateBlockContent = async (blockId: string, content: string) => {
+    await updateBlockContent(blockId, { content });
+  };
+
+  const handleDeleteBlock = async (blockId: string) => {
+    try {
+      await deleteBlock(blockId);
+      await reloadNotebook();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Erro ao deletar bloco";
+      setErrorMsg(msg);
+    }
+  };
+
+  const handleRegenerateInfographic = async (blockId: string) => {
+    const block = notebook?.pages.flatMap((p) => p.blocks).find((b) => b.id === blockId);
+    if (!block) return;
+    try {
+      await generateInfographic(activePage?.id || "", block.placeholder || "Mapa mental", block.sort_order, true);
+      await reloadNotebook();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Erro ao regerar infografico";
+      setErrorMsg(msg);
+    }
+  };
+
+  const handleInfographicContentChanged = async (blockId: string, data: { nodes: unknown[]; edges: unknown[] }) => {
+    try {
+      await updateInfographicContent(blockId, data);
+    } catch {
+      // erro silencioso
+    }
+  };
+
+  const handleMoveBlock = async (pageId: string, blockIds: string[], fromIndex: number, toIndex: number) => {
+    const reordered = [...blockIds];
+    const [moved] = reordered.splice(fromIndex, 1);
+    reordered.splice(toIndex, 0, moved);
+    setNotebook((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pages: prev.pages.map((p) => {
+          if (p.id !== pageId) return p;
+          const blocks = reordered.map((id, idx) => {
+            const existing = p.blocks.find((b) => b.id === id)!;
+            return { ...existing, sort_order: idx };
+          });
+          return { ...p, blocks };
+        }),
+      };
+    });
+    try {
+      await reorderBlocks(pageId, reordered);
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Erro ao reordenar";
+      setErrorMsg(msg);
+      await reloadNotebook();
+    }
+  };
+
+  const reloadNotebook = async () => {
+    const id = params.id as string;
+    if (!id) return;
+    try {
+      const data = await getNotebook(id);
+      setNotebook(data);
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Erro ao recarregar";
+      setErrorMsg(msg);
+    }
   };
 
   return (
@@ -543,7 +1101,53 @@ export default function NotebookPage() {
                   </button>
                 </div>
 
-                {activePage && <PageRenderer page={activePage} notebookId={(params.id as string) || ""} />}
+                {activePage && (
+                  <PageRenderer
+                    page={activePage}
+                    notebookId={(params.id as string) || ""}
+                    onInsertText={handleInsertCustomText}
+                    onInsertInfographic={(pageId, sortOrder) => {
+                      setInfographicPageId(pageId);
+                      setInfographicSortOrder(sortOrder);
+                      setShowInfographicInput(true);
+                    }}
+                    onUpdateBlockContent={handleUpdateBlockContent}
+                    onMoveBlock={handleMoveBlock}
+                    onDeleteBlock={handleDeleteBlock}
+                    onRegenerateInfographic={handleRegenerateInfographic}
+                    onInfographicContentChanged={handleInfographicContentChanged}
+                  />
+                )}
+
+                {showInfographicInput && (
+                  <div className="fixed inset-0 z-[100] flex items-center justify-center">
+                    <div className="absolute inset-0 bg-black/60" onClick={() => setShowInfographicInput(false)} />
+                    <div className="relative bg-[#111] border border-[#4b607f] w-full max-w-sm p-0 z-10 shadow-[8px_8px_0px_0px_rgba(75,96,127,0.3)]">
+                      <div className="flex items-center justify-between p-4 border-b border-[#4b607f]/30">
+                        <h2 className="text-sm font-black uppercase tracking-tighter text-[#e8d8c9]">GERAR MAPA MENTAL</h2>
+                        <button onClick={() => setShowInfographicInput(false)} className="text-[#555] hover:text-[#e8d8c9] transition-colors"><X className="h-4 w-4" /></button>
+                      </div>
+                      <div className="p-4 space-y-3">
+                        <input
+                          type="text"
+                          value={infographicTopic}
+                          onChange={(e) => setInfographicTopic(e.target.value)}
+                          maxLength={500}
+                          placeholder="Sobre o que e o mapa?"
+                          className="w-full bg-[#0a0a0a] border border-[#4b607f]/30 text-[#e8d8c9] px-3 py-2 text-sm focus:outline-none focus:border-[#f3701e] transition-colors"
+                          onKeyDown={(e) => { if (e.key === "Enter") handleGenerateInfographic(); }}
+                        />
+                        <button
+                          onClick={handleGenerateInfographic}
+                          disabled={generatingInfographic || !infographicTopic.trim()}
+                          className="w-full bg-[#f3701e] text-[#111111] py-2.5 text-xs font-black uppercase tracking-wider hover:shadow-[4px_4px_0px_0px_rgba(243,112,30,0.4)] transition-all disabled:opacity-50"
+                        >
+                          {generatingInfographic ? "GERANDO VIA LM STUDIO..." : "GERAR"}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {!activePage && notebook.pages.length === 0 && (
                   <div className="border border-dashed border-[#2a2a2a] p-12 text-center">
